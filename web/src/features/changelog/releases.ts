@@ -14,6 +14,21 @@ export interface ReleaseNote {
 // Confirm the date and image tag when deploying; Git submission is not deployment.
 export const releases: ReleaseNote[] = [
   {
+    id: 'v0.4.14-mcp-reliability',
+    version: 'v0.4.14',
+    date: '2026-11-29',
+    title: { zh: 'MCP 文件读取提速与状态提示', en: 'Faster MCP file reads and clearer status' },
+    summary: {
+      zh: 'MCP 通过一次后端请求读取单个技能文件，并向客户端反馈限流和知识文件正文提取状态。',
+      en: 'MCP reads a skill file in one backend request and reports rate limits and knowledge text extraction status.',
+    },
+    changes: [
+      { zh: '读取技能文件时，服务端一次完成版本解析、权限校验和文件读取。', en: 'Skill file reads resolve the version, check permissions, and return the file in one request.' },
+      { zh: '触发限流时返回可识别的状态和建议等待时间。', en: 'Rate-limited tools return a machine-readable status and a suggested wait.' },
+      { zh: '知识文件正文提取期间，MCP 会提示当前状态和可用的读取方式。', en: 'MCP reports when knowledge text extraction is pending and explains the available read options.' },
+    ],
+  },
+  {
     id: '20261128-unified-skill-library',
     version: 'v0.4.12',
     date: '2026-11-28',
