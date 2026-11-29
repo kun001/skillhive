@@ -4,6 +4,13 @@
 
 ## 待发布 / Unreleased
 
+暂无。 / None.
+
+## v0.4.14 — 2026-11-29
+
+> 已于 2026-11-29 18:08（北京时间）完成生产部署。三个镜像均对应提交 `51699a1`，数据库备份、容器健康检查和线上冒烟通过，Flyway 数据库版本为 V82。[部署记录](https://github.com/kun001/skillhive/actions/runs/46250553645)
+> Production deployment completed at 18:08 China Standard Time on 2026-11-29. All three images matched commit `51699a1`. Database backup, container health and production smoke checks passed. The Flyway schema is at V82. [Deployment run](https://github.com/kun001/skillhive/actions/runs/46250553645)
+
 - MCP 通过一次请求读取技能文件，缩短跨网络调用的等待时间。
 - MCP reads skill files in one backend request to reduce network round trips.
 - MCP 提供明确的限流原因、建议等待时间和知识文件正文提取状态。
