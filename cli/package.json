@@ -1,0 +1,17 @@
+{
+  "name": "@skillhive/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Download SkillHive skills and transfer original knowledge files",
+  "type": "module",
+  "bin": {
+    "skillhive": "bin/skillhive.mjs"
+  },
+  "files": ["bin", "src", "README.md"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -128,6 +128,7 @@ public class RouteSecurityPolicyRegistry {
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/bases/*/*", "knowledge:read"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/bases/*/*/folders", "knowledge:read"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/bases/*/*/documents", "knowledge:read"),
+            ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/bases/*/*/download-manifest", "knowledge:read"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/documents/search", "knowledge:read"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/documents/*", "knowledge:read"),
             ApiTokenPolicy.require(HttpMethod.GET, "/api/v1/knowledge/documents/*/versions", "knowledge:read"),

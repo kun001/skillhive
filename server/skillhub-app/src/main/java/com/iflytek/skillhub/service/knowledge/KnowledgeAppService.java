@@ -48,6 +48,7 @@ import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentSearchHitResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentTextResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentVersionResponse;
+import com.iflytek.skillhub.dto.knowledge.KnowledgeDownloadManifest;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeFolderPathItem;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeFolderResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeUserResponse;
@@ -506,6 +507,49 @@ public class KnowledgeAppService {
         List<KnowledgeDocumentResponse> items = toDocumentResponses(
                 Map.of(context.base().getId(), context), page.getContent(), caller);
         return new PageResponse<>(items, page.getTotalElements(), page.getNumber(), page.getSize());
+    }
+
+    /** Lists original files in stable ID order without fetching file bytes or counting all matches. */
+    @Transactional(readOnly = true)
+    public KnowledgeDownloadManifest downloadManifest(String namespaceSlug, String baseSlug, Long folderId,
+                                                       long afterId, int size, Caller caller) {
+        BaseContext context = resolveBase(namespaceSlug, baseSlug, caller);
+        memberPolicy.assertDownload(context.namespace().getId(), caller.userId(), caller.platformRoles());
+        Long baseId = context.base().getId();
+        List<KnowledgeFolder> folders = folderRepository.findByKnowledgeBaseId(baseId);
+        Collection<Long> folderIds = null;
+        if (folderId != null) {
+            KnowledgeFolderTree tree = new KnowledgeFolderTree(folders);
+            requireFolderInBase(tree, folderId);
+            folderIds = tree.subtreeIds(folderId);
+        }
+        int limit = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        List<KnowledgeDocument> candidates = documentRepository.findPublishedAfter(
+                baseId, folderIds, Math.max(afterId, 0), limit + 1);
+        List<KnowledgeDocument> documents = candidates.stream().limit(limit).toList();
+        Map<Long, KnowledgeFolder> foldersById = folders.stream()
+                .collect(Collectors.toMap(KnowledgeFolder::getId, Function.identity()));
+        Map<Long, KnowledgeDocumentVersion> versions = publishedVersions(documents);
+        List<KnowledgeDownloadManifest.Entry> items = new ArrayList<>();
+        for (KnowledgeDocument document : documents) {
+            KnowledgeDocumentVersion version = versions.get(document.getPublishedVersionId());
+            if (version == null || version.getStatus() != KnowledgeDocumentVersionStatus.PUBLISHED) {
+                continue;
+            }
+            List<String> path = folderPath(foldersById, document.getFolderId()).stream()
+                    .dropWhile(folder -> folderId != null && !folderId.equals(folder.id()))
+                    .filter(folder -> !Objects.equals(folderId, folder.id()))
+                    .map(KnowledgeFolderPathItem::name)
+                    .toList();
+            String url = "/api/v1/knowledge/documents/" + document.getId() + "/content?version=" + version.getVersionNumber();
+            String fileName = version.getSourceFilename();
+            if (fileName == null || fileName.isBlank()) {
+                fileName = document.getTitle();
+            }
+            items.add(new KnowledgeDownloadManifest.Entry(document.getId(), version.getVersionNumber(),
+                    fileName, path, version.getSizeBytes(), url));
+        }
+        return new KnowledgeDownloadManifest(items, candidates.size() > limit ? documents.getLast().getId() : null);
     }
 
     /**
@@ -1250,11 +1294,7 @@ public class KnowledgeAppService {
         if (documents.isEmpty()) {
             return List.of();
         }
-        Map<Long, KnowledgeDocumentVersion> versions = versionRepository.findByIdIn(documents.stream()
-                        .map(KnowledgeDocument::getPublishedVersionId)
-                        .filter(Objects::nonNull)
-                        .toList()).stream()
-                .collect(Collectors.toMap(KnowledgeDocumentVersion::getId, Function.identity()));
+        Map<Long, KnowledgeDocumentVersion> versions = publishedVersions(documents);
         Map<String, String> names = userNames(documents.stream().map(KnowledgeDocument::getOwnerId).toList());
         Map<Long, MemberResourcePolicy.FilePermissions> permissions = new java.util.HashMap<>();
         List<KnowledgeDocumentResponse> result = new ArrayList<>();
@@ -1268,6 +1308,16 @@ public class KnowledgeAppService {
             }
         }
         return result;
+    }
+
+    private Map<Long, KnowledgeDocumentVersion> publishedVersions(List<KnowledgeDocument> documents) {
+        if (documents.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = documents.stream().map(KnowledgeDocument::getPublishedVersionId)
+                .filter(Objects::nonNull).toList();
+        return versionRepository.findByIdIn(ids).stream()
+                .collect(Collectors.toMap(KnowledgeDocumentVersion::getId, Function.identity()));
     }
 
     private KnowledgeDocumentResponse toDocumentResponse(BaseContext context,
@@ -1330,6 +1380,10 @@ public class KnowledgeAppService {
         }
         Map<Long, KnowledgeFolder> folders = folderRepository.findByKnowledgeBaseId(baseId).stream()
                 .collect(Collectors.toMap(KnowledgeFolder::getId, Function.identity()));
+        return folderPath(folders, folderId);
+    }
+
+    private List<KnowledgeFolderPathItem> folderPath(Map<Long, KnowledgeFolder> folders, Long folderId) {
         List<KnowledgeFolderPathItem> path = new ArrayList<>();
         Long current = folderId;
         while (current != null && folders.containsKey(current) && path.size() <= folders.size()) {

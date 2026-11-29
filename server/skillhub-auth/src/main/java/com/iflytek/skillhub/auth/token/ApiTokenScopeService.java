@@ -108,7 +108,7 @@ public class ApiTokenScopeService {
     private String mcpWriteScope(String method, String path) {
         if ("POST".equals(method) && path.matches("/api/v1/mcp/skills/[^/]+/uploads")) return ApiTokenScopes.SKILL_UPLOAD;
         if ("DELETE".equals(method) && path.matches("/api/v1/mcp/skills/[^/]+/[^/]+")) return ApiTokenScopes.SKILL_DELETE;
-        if ("POST".equals(method) && path.matches("/api/v1/mcp/knowledge/[^/]+/[^/]+/uploads")) return ApiTokenScopes.KNOWLEDGE_UPLOAD;
+        if ("POST".equals(method) && path.matches("/api/v1/mcp/knowledge/[^/]+/[^/]+/uploads(?:/file)?")) return ApiTokenScopes.KNOWLEDGE_UPLOAD;
         if ("DELETE".equals(method) && path.matches("/api/v1/mcp/knowledge/documents/[0-9]+")) return ApiTokenScopes.KNOWLEDGE_DELETE;
         if ("PUT".equals(method) && path.matches("/api/v1/mcp/knowledge/documents/[0-9]+")
                 || "POST".equals(method) && path.matches("/api/v1/mcp/knowledge/documents/[0-9]+/versions"))

@@ -19,6 +19,7 @@ public interface KnowledgeDocumentRepository {
     boolean existsByKnowledgeBaseIdAndSlug(Long knowledgeBaseId, String slug);
     boolean existsActiveInFolder(Long folderId);
     Page<KnowledgeDocument> search(KnowledgeDocumentSearch search, Pageable pageable);
+    List<KnowledgeDocument> findPublishedAfter(Long baseId, Collection<Long> folderIds, long afterId, int limit);
     List<KnowledgeBaseStats> statsByKnowledgeBaseIds(Collection<Long> knowledgeBaseIds);
     /** Active document counts keyed by folder id; documents outside any folder are omitted. */
     Map<Long, Long> countActiveByFolder(Long knowledgeBaseId);

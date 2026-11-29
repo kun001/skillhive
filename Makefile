@@ -1,4 +1,4 @@
-.PHONY: build build-backend build-backend-app build-builtin-skills build-frontend build-mcp build-web check clean db-reset dev dev-all dev-all-down dev-all-reset dev-down dev-logs dev-server dev-server-restart dev-status dev-web docs-build docs-dev docs-preview generate-api help lint-web namespace-smoke parallel-down parallel-init parallel-sync parallel-up pr staging staging-down staging-logs test test-backend test-backend-app test-builtin-skills test-e2e-frontend test-e2e-smoke-frontend test-frontend test-mcp test-redis-cluster test-web typecheck-mcp typecheck-web validate-release-config web-deps web-install web-install-ci
+.PHONY: build build-backend build-backend-app build-builtin-skills build-frontend build-mcp build-web check clean db-reset dev dev-all dev-all-down dev-all-reset dev-down dev-logs dev-server dev-server-restart dev-status dev-web docs-build docs-dev docs-preview generate-api help lint-web namespace-smoke parallel-down parallel-init parallel-sync parallel-up pr staging staging-down staging-logs test test-backend test-backend-app test-builtin-skills test-cli test-e2e-frontend test-e2e-smoke-frontend test-frontend test-mcp test-redis-cluster test-web typecheck-mcp typecheck-web validate-release-config web-deps web-install web-install-ci
 
 DEV_DIR := .dev
 DEV_SERVER_PID := $(DEV_DIR)/server.pid
@@ -201,6 +201,9 @@ build-backend-app: ## 构建 skillhub-app 及其依赖模块
 
 test-backend-app: ## 运行 skillhub-app 及其依赖模块测试
 	cd server && JDK_JAVA_OPTIONS="$(BACKEND_TEST_JAVA_OPTIONS)" ./mvnw -pl skillhub-app -am test
+
+test-cli: ## 运行文件传输 CLI 单元测试
+	cd cli && npm test
 
 build: build-backend build-frontend ## 完整构建前后端
 

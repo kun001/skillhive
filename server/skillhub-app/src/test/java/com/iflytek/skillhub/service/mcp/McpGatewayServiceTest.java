@@ -47,7 +47,8 @@ class McpGatewayServiceTest {
     void listsOnlyGrantedDomainsAndRejectsDirectCrossScopeCalls() {
         var auth = token("alice", "skill:read");
         var listed = gateway.handle(rpc("tools/list", java.util.Map.of()), auth, "Bearer alice").getBody();
-        assertThat(listed.toString()).contains("search_skills").doesNotContain("search_knowledge");
+        assertThat(listed.toString()).contains("search_skills", "get_skill_download")
+                .doesNotContain("search_knowledge", "list_knowledge_downloads");
         var denied = gateway.handle(rpc("tools/call", java.util.Map.of("name", "get_document", "arguments", java.util.Map.of("documentId", 20))), auth, "Bearer alice").getBody();
         assertThat(denied.path("result").path("isError").asBoolean()).isTrue();
         verifyNoInteractions(backend);

@@ -46,6 +46,8 @@ v0.4.1（2026-10-15）扩展：知识库、目录管理和知识文件更新，�
 
 | 新工具 | 受限后端入口 | 效果 |
 |---|---|---|
+| `get_skill_download` | `GET /api/v1/skills/{namespace}/{slug}/resolve` | 解析已发布技能 ZIP 的固定版本地址 |
+| `list_knowledge_downloads` | `GET /api/v1/knowledge/bases/{namespace}/{base}/download-manifest` | 返回目录子树的原件下载清单及分页游标 |
 | `upload_skill` | `POST /api/v1/mcp/skills/{namespace}/uploads` | 上传新技能 ZIP；已有技能名冲突拒绝 |
 | `upload_document` | `POST /api/v1/mcp/knowledge/{namespace}/{base}/uploads` | 上传新文件；同目录同名文件拒绝 |
 | `delete_skill` | `DELETE /api/v1/mcp/skills/{namespace}/{slug}` | 归档技能，不永久删除存储文件 |
@@ -65,7 +67,9 @@ MCP 专用 Token 禁止调用旧的发布、版本修改、永久删除、管理
 
 ## 5. 上传和失败处理
 
-- 文件通过 `fileName`、`contentBase64` 提交，单文件最多 10 MiB，不接受下载 URL 或服务器文件路径。
+独立 [文件传输 CLI](../cli/README.md) 通过同一清单接口下载原件，并通过 `POST /api/v1/mcp/knowledge/{namespace}/{base}/uploads/file` 以 multipart 上传显式选中的文件。接口使用 `knowledge:upload`，复用团队编辑权限、知识库资源授权和原件大小规则。Token 和服务器不变时，相同目标、文件名和字节得到相同幂等键。
+
+- MCP 内联上传工具通过 `fileName`、`contentBase64` 提交文件，单文件最多 10 MiB，只接收内联文件内容。
 - 技能必须为合法 ZIP，复用现有路径、展开数量、解压大小、结构与安全检查。存在需处理的警告时拒绝，不自动确认。
 - 技能新增在领域服务内检查已有对象；同命名空间发布通过数据库行锁串行检查，不能追加版本。
 - 知识上传复用现有文件类型、大小、目录归属与对象存储流程；同名检查在知识库行锁内进行。

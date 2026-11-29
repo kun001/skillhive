@@ -14,6 +14,21 @@ export interface ReleaseNote {
 // Confirm the date and image tag when deploying; Git submission is not deployment.
 export const releases: ReleaseNote[] = [
   {
+    id: 'v0.4.15-mcp-cli-transfer',
+    version: 'v0.4.15',
+    date: '2026-11-29',
+    title: { zh: 'MCP 下载清单与文件传输 CLI', en: 'MCP download manifests and file transfer CLI' },
+    summary: {
+      zh: 'MCP 返回固定版本下载地址。独立 CLI 支持下载技能包、增量拉取知识库目录和选定文件上传。',
+      en: 'MCP returns versioned download URLs. The standalone CLI downloads skill packages, pulls knowledge folders incrementally, and uploads selected files.',
+    },
+    changes: [
+      { zh: '按目录获取知识库原件清单，并按固定版本下载技能包和知识文件。', en: 'Get original knowledge file manifests by folder and download exact versions of skill packages and knowledge files.' },
+      { zh: 'CLI 保留知识库目录结构，跳过未变的文件，并提示本地文件冲突。', en: 'The CLI preserves knowledge folder paths, skips unchanged files, and reports local file conflicts.' },
+      { zh: 'CLI 可上传指定的本地文件，沿用知识库权限与文件大小规则。', en: 'The CLI uploads selected local files using the existing knowledge base permissions and file-size limits.' },
+    ],
+  },
+  {
     id: 'v0.4.14-mcp-reliability',
     version: 'v0.4.14',
     date: '2026-11-29',

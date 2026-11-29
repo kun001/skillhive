@@ -124,9 +124,11 @@ Ask your AI things like:
 | **Traceable** | Knowledge files and skill files read with a token are recorded in the audit log, naming the token. |
 | **Grant only what you need** | Skill and knowledge access are granted separately, and the MCP server only offers the tools for what the token can reach. |
 
-Read tools include: `whoami`, `get_team_guide` (team guide); skills: `search_skills`, `get_skill`, `list_skill_versions`, `list_skill_files`, `read_skill_file`, `list_my_skills`; knowledge: `list_knowledge_bases`, `browse_knowledge_base`, `search_knowledge`, `get_document`, `read_document`.
+Read tools include: `whoami`, `get_team_guide` (team guide); skills: `search_skills`, `get_skill`, `get_skill_download`, `list_skill_versions`, `list_skill_files`, `read_skill_file`, `list_my_skills`; knowledge: `list_knowledge_bases`, `browse_knowledge_base`, `list_knowledge_downloads`, `search_knowledge`, `get_document`, `read_document`.
 
 Knowledge management also includes base and folder mutations, file metadata edits and version uploads. See [all tools and parameters](mcp/README.md). Existing tokens do not gain new grants automatically; deployment status is recorded in the changelog.
+
+MCP can return fixed-version download URLs for skill ZIPs and knowledge originals. Use the [SkillHive CLI](cli/README.md) to pull local copies and upload selected files.
 
 ### Remote access: configure a URL and token
 

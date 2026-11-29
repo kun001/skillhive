@@ -8,6 +8,7 @@ import com.iflytek.skillhub.domain.knowledge.KnowledgeDocumentStatus;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
@@ -66,6 +67,16 @@ public class JpaKnowledgeDocumentRepositoryAdapter implements KnowledgeDocumentR
     @Override
     public Page<KnowledgeDocument> search(KnowledgeDocumentSearch search, Pageable pageable) {
         return delegate.findAll(toSpecification(search), pageable);
+    }
+
+    @Override
+    public List<KnowledgeDocument> findPublishedAfter(Long baseId, Collection<Long> folderIds, long afterId, int limit) {
+        var search = new KnowledgeDocumentSearch(List.of(baseId), folderIds, false, null, null, null, null, null);
+        Specification<KnowledgeDocument> publishedAfter = (root, query, cb) -> cb.and(
+                cb.greaterThan(root.get("id"), afterId),
+                cb.isNotNull(root.get("publishedVersionId")));
+        return delegate.findBy(toSpecification(search).and(publishedAfter),
+                query -> query.sortBy(Sort.by("id")).limit(limit).all());
     }
 
     @Override

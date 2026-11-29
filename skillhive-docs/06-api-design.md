@@ -274,18 +274,18 @@ Public API 的可见性规则：
 | DELETE | `/api/v1/tokens/{id}` | 吊销 Token |
 | PUT | `/api/v1/tokens/{id}/expiration` | 修改过期时间 |
 
-创建时可传 `scopes`（只接受 `skill:read`、`skill:publish`、`skill:delete`、`knowledge:read`、`token:manage`）；不传时签发技能读写作用域。列表与创建响应返回每个 Token 的 `scopes`。
+创建普通 Token 时可传 `scopes`，可用值为 `skill:read`、`skill:publish`、`skill:delete`、`knowledge:read`、`token:manage`。省略时签发技能读写作用域。MCP 专用 Token 的创建方式见 [MCP 权限与写入设计](27-mcp-permissions-and-writes.md)。列表与创建响应返回每个 Token 的 `scopes`。
 
 ## 7.5 API Token 可访问的接口
 
-SkillHive 没有 CLI API 和 ClawHub 兼容层。持 API Token 的脚本和本地 MCP 服务直接调用 `/api/v1` 原生接口，按作用域放行：
+旧版 `/api/cli/v1` 和 ClawHub 兼容接口已移除。脚本、MCP 和独立文件传输 CLI 使用 SkillHive 原生接口。以下列出普通 API Token 的主要作用域。
 
 | 作用域 | 可访问 |
 |--------|--------|
 | `skill:read` | 技能读取（`GET /api/v1/skills/**`、`GET /api/web/skills`）、收藏、`/api/v1/me/skills`、`/me/stars`、`/me/subscriptions` |
 | `skill:publish` | 发布、提交审核、撤回、归档、yank 等技能写操作 |
 | `skill:delete` | 删除技能或版本 |
-| `knowledge:read` | 知识库只读接口（见 7.13） |
+| `knowledge:read` | 知识库读取接口，包括原件下载清单（见 7.12） |
 | `token:manage` | `/api/v1/tokens/**` |
 
 命名空间发现、`/api/v1/me/namespaces` 与标签目录不需要额外作用域。完整规则见 [认证与授权设计](03-authentication-design.md) 第 5 节。
@@ -441,6 +441,7 @@ Admin API 按最小权限拆分，不再统一要求 SUPER_ADMIN：
 | GET / POST | `/bases/{namespace}/{base}/folders` | 文件夹树 / 新建文件夹 |
 | PUT / DELETE | `/bases/{namespace}/{base}/folders/{folderId}` | 重命名或移动 / 删除空文件夹 |
 | GET / POST | `/bases/{namespace}/{base}/documents` | 文件列表（按文件夹和元数据过滤）/ 上传 |
+| GET | `/bases/{namespace}/{base}/download-manifest` | 按目录或整库分页列出已发布原件的固定版本下载地址，需要成员下载权限 |
 | GET | `/documents/search` | 按标题、描述搜索可见知识库中的文件 |
 | GET / PUT / DELETE | `/documents/{id}` | 文件详情 / 修改标题描述与文件夹 / 删除（归档） |
 | GET / POST | `/documents/{id}/versions` | 版本历史 / 上传新版本 |
@@ -462,4 +463,4 @@ Admin API 按最小权限拆分，不再统一要求 SUPER_ADMIN：
 - **配额**：配额按数据库行实时统计，提交后立即释放，与对象删除是否完成无关。所有版本（包括其他成员上传的新版本）占用都会释放。
 - **重复请求**：并发的重复请求在行锁后发现文件已不存在，返回 `purgedDocuments=0`；提交后再请求同一 ID 返回 404，均不会再删除任何内容。
 
-API Token 只能以 `knowledge:read` 调用 `/api/v1/knowledge` 下的 GET 接口，详见 [认证与授权设计](03-authentication-design.md)。
+持有 `knowledge:read` 的 API Token 可调用获准的 `/api/v1/knowledge` GET 接口。原件下载清单接收可选的 `folderId`、`afterId` 和 `size`，通过 `nextAfterId` 返回下一页游标。CLI 通过 `POST /api/v1/mcp/knowledge/{namespace}/{base}/uploads/file` 提交 multipart 原件，需具有 `knowledge:upload` 和目标资源授权的 MCP 专用 Token，以及团队编辑权限。详见 [认证与授权设计](03-authentication-design.md) 和 [MCP 权限与写入设计](27-mcp-permissions-and-writes.md)。

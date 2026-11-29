@@ -122,9 +122,11 @@ SkillHive 提供按操作授权的 [MCP 接入](mcp/README.md)，支持远程 St
 | **可追溯** | 通过 Token 读取的知识库文件和技能文件都记入审计日志，标明是哪个 Token。 |
 | **按需授权** | 技能库与知识库分开授权，Token 只授予哪一边，MCP 就只提供哪一边的工具。 |
 
-读取工具包括：`whoami`、`get_team_guide`（团队说明书）；技能库 `search_skills`、`get_skill`、`list_skill_versions`、`list_skill_files`、`read_skill_file`、`list_my_skills`；知识库 `list_knowledge_bases`、`browse_knowledge_base`、`search_knowledge`、`get_document`、`read_document`。
+读取工具包括：`whoami`、`get_team_guide`（团队说明书）；技能库 `search_skills`、`get_skill`、`get_skill_download`、`list_skill_versions`、`list_skill_files`、`read_skill_file`、`list_my_skills`；知识库 `list_knowledge_bases`、`browse_knowledge_base`、`list_knowledge_downloads`、`search_knowledge`、`get_document`、`read_document`。
 
 知识管理工具还包括知识库和目录的增删改、文件信息修改与新版本上传，全部工具与参数见 [MCP 使用说明](mcp/README.md)。新增授权不会自动赋给旧 Token；部署状态以更新日志为准。
+
+技能 ZIP 和知识原件可以通过 MCP 获取固定版本地址。本地批量拉取和选定文件上传见 [SkillHive CLI](cli/README.md)。
 
 ### 远程接入：填写地址和 Token 即可使用
 
