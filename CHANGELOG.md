@@ -4,6 +4,13 @@
 
 ## 待发布 / Unreleased
 
+暂无。 / None.
+
+## v0.4.15 — 2026-11-29
+
+> 已于 2026-11-29 23:14（北京时间）完成生产部署。三个镜像均对应提交 `a8bb24a`，数据库备份、容器健康检查和线上冒烟通过，Flyway 数据库版本为 V82。[部署记录](https://github.com/kun001/skillhive/actions/runs/46276966656)
+> Production deployment completed at 23:14 China Standard Time on 2026-11-29. All three images matched commit `a8bb24a`. Database backup, container health and production smoke checks passed. The Flyway schema is at V82. [Deployment run](https://github.com/kun001/skillhive/actions/runs/46276966656)
+
 - MCP 可解析技能包的固定版本下载地址，并分页返回知识库目录的原件下载清单。
 - MCP resolves versioned skill package URLs and lists original knowledge files by folder in cursor order.
 - 独立 CLI 支持下载技能包、增量拉取知识库目录和选定文件上传。
