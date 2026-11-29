@@ -47,6 +47,15 @@ public class SkillContentAppService {
         return file.content();
     }
 
+    public SkillQueryService.SkillFileContent boundedFileContent(
+            String namespace, String slug, String version, String path, long maxBytes,
+            String userId, Map<Long, NamespaceRole> userNsRoles, AuditRequestContext audit) {
+        var file = skillQueryService.openFileContent(namespace, slug, version, path, userId, userNsRoles, maxBytes);
+        recordTokenRead(ACTION_FILE_READ, file.skillId(), file.versionId(), file.version(),
+                namespace, slug, null, path, userId, audit);
+        return file;
+    }
+
     public InputStream fileContentByTag(String namespace, String slug, String tagName, String path,
                                         String userId, Map<Long, NamespaceRole> userNsRoles, AuditRequestContext audit) {
         SkillQueryService.SkillFileContent file =

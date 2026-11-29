@@ -28,7 +28,18 @@ public class McpBackendClient {
         this.baseUrl = "http://127.0.0.1:" + port;
     }
 
-    public record File(byte[] bytes, String contentType) {}
+    public record File(byte[] bytes, String contentType, String version) {}
+
+    static final class HttpFailure extends IOException {
+        final int status;
+        final Integer retryAfterSeconds;
+
+        HttpFailure(int status, Integer retryAfterSeconds) {
+            super("SkillHive HTTP " + status);
+            this.status = status;
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+    }
 
     public JsonNode json(String path, String authorization) throws IOException, InterruptedException {
         var body = mapper.readTree(file(path, authorization).bytes());
@@ -46,12 +57,21 @@ public class McpBackendClient {
         try (var input = response.body()) {
             if (response.statusCode() != 200) {
                 // Do not leak upstream bodies or resource coordinates on denied requests.
-                throw new IOException("SkillHive denied or failed the read (HTTP " + response.statusCode() + ")");
+                throw httpFailure(response);
             }
             byte[] bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1);
             if (bytes.length > MAX_RESPONSE_BYTES) throw new IOException("Response exceeds the MCP size limit");
-            return new File(bytes, response.headers().firstValue("Content-Type").orElse("application/octet-stream"));
+            String type = response.headers().firstValue("X-SkillHive-Content-Type")
+                    .or(() -> response.headers().firstValue("Content-Type")).orElse("application/octet-stream");
+            return new File(bytes, type, response.headers().firstValue("X-SkillHive-Version").orElse(null));
         }
+    }
+
+    private static HttpFailure httpFailure(HttpResponse<?> response) {
+        Integer retryAfter = response.headers().firstValue("Retry-After")
+                .filter(value -> value.matches("[0-9]{1,9}"))
+                .map(Integer::valueOf).orElse(null);
+        return new HttpFailure(response.statusCode(), retryAfter);
     }
 
     public JsonNode write(String path, String method, JsonNode body, String authorization) throws IOException, InterruptedException {
@@ -62,9 +82,9 @@ public class McpBackendClient {
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body.toString())).build();
         var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var input = response.body()) {
+            if (response.statusCode() != 200) throw httpFailure(response);
             byte[] bytes = input.readNBytes(MAX_RESPONSE_BYTES + 1);
             if (bytes.length > MAX_RESPONSE_BYTES) throw new IOException("Response exceeds the MCP size limit");
-            if (response.statusCode() != 200) throw new IOException("SkillHive denied or failed the operation (HTTP " + response.statusCode() + ")");
             JsonNode envelope = mapper.readTree(bytes);
             if (envelope.path("code").asInt(-1) != 0 || !envelope.has("data")) throw new IOException("Invalid backend response");
             return envelope.get("data");

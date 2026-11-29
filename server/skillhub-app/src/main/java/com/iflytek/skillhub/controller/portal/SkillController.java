@@ -38,7 +38,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -321,6 +324,30 @@ public class SkillController extends BaseApiController {
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(new InputStreamResource(content));
+    }
+
+    @GetMapping(value = "/{namespace}/{slug}/file", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @Operation(summary = "Read one packaged skill file with a byte limit",
+            description = "Defaults to the published version. Returns the resolved version and file MIME type in response headers.")
+    public ResponseEntity<InputStreamResource> getBoundedFileContent(
+            @PathVariable String namespace,
+            @PathVariable String slug,
+            @RequestParam String path,
+            @RequestParam(required = false) String version,
+            @RequestParam(defaultValue = "10485760") @Min(1) @Max(10485760) long maxBytes,
+            HttpServletRequest request,
+            @RequestAttribute(value = "userId", required = false) String userId,
+            @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> userNsRoles) {
+        var file = skillContentAppService.boundedFileContent(namespace, slug, version, path, maxBytes,
+                userId, userNsRoles == null ? Map.of() : userNsRoles, AuditRequestContext.from(request));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("X-SkillHive-Version", file.version())
+                .header("X-SkillHive-Content-Type", file.contentType() == null
+                        ? MediaType.APPLICATION_OCTET_STREAM_VALUE : file.contentType())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(new InputStreamResource(file.content()));
     }
 
     @GetMapping("/{namespace}/{slug}/tags/{tagName}/file")

@@ -6,10 +6,11 @@ export interface FileResponse {
   bytes: Uint8Array
   contentType: string
   fileName: string | undefined
+  skillVersion: string | undefined
 }
 
 export class SkillHiveError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly retryAfterSeconds?: number) {
     super(message)
   }
 }
@@ -28,20 +29,25 @@ export class SkillHiveClient {
   ) {}
 
   async getJson<T>(path: string, query?: Query): Promise<T> {
+    return (await this.getJsonWithHeaders<T>(path, query)).data
+  }
+
+  async getJsonWithHeaders<T>(path: string, query?: Query): Promise<{ data: T; headers: Headers }> {
     const response = await this.request(path, query, 'application/json')
     const body = (await response.json()) as ApiEnvelope<T>
     if (body.code !== 0) {
       throw new SkillHiveError(response.status, body.msg ?? `SkillHive returned code ${body.code}`)
     }
-    return body.data
+    return { data: body.data, headers: response.headers }
   }
 
   async getFile(path: string, query?: Query): Promise<FileResponse> {
     const response = await this.request(path, query, '*/*')
     return {
       bytes: new Uint8Array(await response.arrayBuffer()),
-      contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+      contentType: response.headers.get('x-skillhive-content-type') ?? response.headers.get('content-type') ?? 'application/octet-stream',
       fileName: fileNameFrom(response.headers.get('content-disposition')),
+      skillVersion: response.headers.get('x-skillhive-version') ?? undefined,
     }
   }
 
@@ -59,7 +65,7 @@ export class SkillHiveClient {
       redirect: 'error',
     })
     if (!response.ok) {
-      throw new SkillHiveError(response.status, await errorMessage(response))
+      throw await responseError(response)
     }
     return response
   }
@@ -71,14 +77,22 @@ export class SkillHiveClient {
     const response = await this.fetchImpl(url, { method, body: body === undefined ? undefined : JSON.stringify(body),
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(60_000) })
-    if (!response.ok) throw new SkillHiveError(response.status, await errorMessage(response))
+    if (!response.ok) throw await responseError(response)
     const envelope = await response.json() as ApiEnvelope<unknown>
     if (envelope.code !== 0) throw new SkillHiveError(response.status, envelope.msg ?? 'Operation failed')
     return envelope.data
   }
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function responseError(response: Response): Promise<SkillHiveError> {
+  if (response.status === 429) {
+    await response.body?.cancel()
+    const retryAfter = response.headers.get('retry-after')
+    const seconds = retryAfter !== null && /^[0-9]{1,9}$/.test(retryAfter) ? Number(retryAfter) : undefined
+    return new SkillHiveError(429, seconds === undefined
+      ? 'SkillHive rate limit reached. Retry later.'
+      : `SkillHive rate limit reached. Retry after ${seconds} seconds.`, seconds)
+  }
   let detail: string | undefined
   try {
     detail = ((await response.json()) as Partial<ApiEnvelope<unknown>>).msg
@@ -87,11 +101,10 @@ async function errorMessage(response: Response): Promise<string> {
   }
   switch (response.status) {
     case 401:
-      return 'SkillHive rejected the API token: it is invalid, expired or revoked, or its user is disabled'
-    case 429:
-      return 'SkillHive rate limit reached; wait a minute before retrying'
+      return new SkillHiveError(401, 'SkillHive rejected the API token: it is invalid, expired or revoked, or its user is disabled')
     default:
-      return detail ? `${detail} (HTTP ${response.status})` : `SkillHive request failed with HTTP ${response.status}`
+      return new SkillHiveError(response.status,
+        detail ? `${detail} (HTTP ${response.status})` : `SkillHive request failed with HTTP ${response.status}`)
   }
 }
 

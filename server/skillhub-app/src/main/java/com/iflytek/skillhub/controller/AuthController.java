@@ -23,6 +23,7 @@ import com.iflytek.skillhub.service.SessionBootstrapService;
 import com.iflytek.skillhub.ratelimit.RateLimit;
 import com.iflytek.skillhub.security.AuthFailureThrottleService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -86,7 +87,8 @@ public class AuthController extends BaseApiController {
     @GetMapping("/me")
     public ApiResponse<AuthMeResponse> me(@AuthenticationPrincipal PlatformPrincipal principal,
                                           Authentication authentication,
-                                          HttpServletRequest request) {
+                                          HttpServletRequest request,
+                                          HttpServletResponse response) {
         if (principal == null || authentication == null || !authentication.isAuthenticated()) {
             throw new UnauthorizedException("error.auth.required");
         }
@@ -99,6 +101,10 @@ public class AuthController extends BaseApiController {
                 userRoleBindingRepository.findByUserId(principal.userId()).stream()
                         .map(binding -> binding.getRole().getCode())
                         .collect(Collectors.toSet()));
+
+        if ("api_token".equals(principal.oauthProvider())) {
+            response.setHeader("X-SkillHive-Skill-File-Read", "1");
+        }
 
         // Detect stale session: check if roles or profile fields have changed
         boolean rolesChanged = !freshRoles.equals(principal.platformRoles());

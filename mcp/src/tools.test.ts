@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { describe, expect, it } from 'vitest'
 import { SkillHiveClient } from './client.js'
 import type { ReadAccess } from './scopes.js'
@@ -21,9 +22,9 @@ function fakeSkillHive(routes: Record<string, Route>) {
   return { client: new SkillHiveClient('https://hive.example.com', 'sk_test', fetchImpl), requested }
 }
 
-async function connect(client: SkillHiveClient, access: ReadAccess, maxFileBytes = 1024) {
+async function connect(client: SkillHiveClient, access: ReadAccess, maxFileBytes = 1024, boundedSkillFileSupported = true) {
   const server = new McpServer({ name: 'skillhive', version: 'test' })
-  registerTools(server, client, { access, maxFileBytes })
+  registerTools(server, client, { access, maxFileBytes, boundedSkillFileSupported })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
   const mcp = new Client({ name: 'test', version: 'test' })
   await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)])
@@ -94,6 +95,21 @@ describe('tool registration', () => {
     }
     await mcp.close()
   })
+
+  it('returns a structured retry delay on an upload rate limit', async () => {
+    const { client } = fakeSkillHive({
+      '/api/v1/mcp/knowledge/team/docs/uploads': () => new Response(null, { status: 429, headers: { 'retry-after': '45' } }),
+    })
+    const mcp = await connect(client, { skills: false, knowledge: false, knowledgeUpload: true })
+    const result = await mcp.callTool({ name: 'upload_document', arguments: {
+      namespace: 'team', base: 'docs', fileName: 'guide.txt', contentBase64: 'aGVsbG8=', idempotencyKey: 'once',
+    } })
+
+    expect(result.isError).toBe(true)
+    expect((result.content as CallToolResult['content'])[0]).toEqual({ type: 'text', text: 'SkillHive rate limit reached. Retry after 45 seconds.' })
+    expect(result._meta).toEqual({ 'skillhive.team/errorCode': 'RATE_LIMITED', 'skillhive.team/retryAfterSeconds': 45 })
+  })
+
   it('only offers tools for the domains the token can read', async () => {
     const { client } = fakeSkillHive({})
     const skillsOnly = await (await connect(client, { skills: true, knowledge: false })).listTools()
@@ -116,14 +132,35 @@ describe('tool registration', () => {
 })
 
 describe('read_skill_file', () => {
-  it('resolves the current version and returns text content', async () => {
+  it('reads the published skill file in a single request', async () => {
+    const { client, requested } = fakeSkillHive({
+      '/api/v1/skills/team-a/demo/file': () => new Response('# Demo skill', {
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-skillhive-content-type': 'text/markdown',
+          'x-skillhive-version': '1.2.0',
+        },
+      }),
+    })
+    const mcp = await connect(client, { skills: true, knowledge: false })
+    const result = await mcp.callTool({ name: 'read_skill_file', arguments: { namespace: 'team-a', slug: 'demo', path: 'SKILL.md' } })
+
+    expect(result.isError).toBeFalsy()
+    expect((result.content as CallToolResult['content'])[1]).toEqual({
+      type: 'resource',
+      resource: { uri: 'skillhive://skills/team-a/demo/versions/1.2.0/SKILL.md', mimeType: 'text/markdown', text: '# Demo skill' },
+    })
+    expect(requested).toEqual(['/api/v1/skills/team-a/demo/file?path=SKILL.md&maxBytes=1024'])
+  })
+
+  it('falls back to the versioned endpoints with an older server', async () => {
     const { client, requested } = fakeSkillHive({
       '/api/v1/skills/team-a/demo': () => ok(SKILL_DETAIL),
       '/api/v1/skills/team-a/demo/versions/1.2.0/files': () => ok(SKILL_FILES),
       '/api/v1/skills/team-a/demo/versions/1.2.0/file': () =>
         new Response('# Demo skill', { headers: { 'content-type': 'application/octet-stream' } }),
     })
-    const mcp = await connect(client, { skills: true, knowledge: false })
+    const mcp = await connect(client, { skills: true, knowledge: false }, 1024, false)
 
     const result = await mcp.callTool({ name: 'read_skill_file', arguments: { namespace: 'team-a', slug: 'demo', path: 'SKILL.md' } })
 
@@ -132,7 +169,11 @@ describe('read_skill_file', () => {
       expect.objectContaining({ type: 'text' }),
       { type: 'resource', resource: { uri: 'skillhive://skills/team-a/demo/versions/1.2.0/SKILL.md', mimeType: 'text/markdown', text: '# Demo skill' } },
     ])
-    expect(requested).toContain('/api/v1/skills/team-a/demo/versions/1.2.0/file?path=SKILL.md')
+    expect(requested).toEqual([
+      '/api/v1/skills/team-a/demo',
+      '/api/v1/skills/team-a/demo/versions/1.2.0/files',
+      '/api/v1/skills/team-a/demo/versions/1.2.0/file?path=SKILL.md',
+    ])
   })
 
   it('does not download files over the size limit', async () => {
@@ -144,7 +185,10 @@ describe('read_skill_file', () => {
     const result = await mcp.callTool({ name: 'read_skill_file', arguments: { namespace: 'team-a', slug: 'demo', version: '1.2.0', path: 'assets/big.bin' } })
 
     expect(result.isError).toBe(true)
-    expect(requested.some((url) => url.includes('/file?'))).toBe(false)
+    expect(requested).toEqual([
+      '/api/v1/skills/team-a/demo/file?path=assets%2Fbig.bin&version=1.2.0&maxBytes=1024',
+      '/api/v1/skills/team-a/demo/versions/1.2.0/files',
+    ])
   })
 
   it('reports files that are not in the package', async () => {
@@ -191,6 +235,39 @@ describe('read_document', () => {
 
     expect(result.isError).toBe(true)
     expect(requested.some((url) => url.includes('/content'))).toBe(false)
+  })
+
+  it('reports pending extraction even when auto returns the original file', async () => {
+    const { client, requested } = fakeSkillHive({
+      '/api/v1/knowledge/documents/7/text': () => ok({ status: 'PENDING', versionNumber: 3 }),
+      '/api/v1/knowledge/documents/7': () => ok(detail),
+      '/api/v1/knowledge/documents/7/content': () => new Response('%PDF', { headers: { 'content-type': 'application/pdf' } }),
+    })
+    const mcp = await connect(client, { skills: false, knowledge: true })
+    const markdown = await mcp.callTool({ name: 'read_document', arguments: { documentId: 7, format: 'markdown' } })
+    expect(markdown.isError).toBe(true)
+    expect(markdown._meta).toEqual({ 'skillhive.team/extractionStatus': 'PENDING' })
+    expect(requested).toEqual(['/api/v1/knowledge/documents/7/text'])
+
+    const auto = await mcp.callTool({ name: 'read_document', arguments: { documentId: 7 } })
+    expect(auto.isError).toBeFalsy()
+    expect(auto._meta).toEqual({ 'skillhive.team/extractionStatus': 'PENDING' })
+    expect((auto.content as CallToolResult['content'])[0]).toMatchObject({ text: expect.stringContaining('extraction is pending') })
+  })
+
+  it('does not attach extraction status from a superseded version to the latest original', async () => {
+    const { client } = fakeSkillHive({
+      '/api/v1/knowledge/documents/7/text': () => ok({ status: 'PENDING', versionNumber: 2 }),
+      '/api/v1/knowledge/documents/7': () => ok(detail),
+      '/api/v1/knowledge/documents/7/content': () => new Response('%PDF', { headers: { 'content-type': 'application/pdf' } }),
+    })
+    const mcp = await connect(client, { skills: false, knowledge: true })
+
+    const result = await mcp.callTool({ name: 'read_document', arguments: { documentId: 7 } })
+
+    expect(result.isError).toBeFalsy()
+    expect(result._meta?.['skillhive.team/extractionStatus']).toBeUndefined()
+    expect((result.content as CallToolResult['content'])[0]).not.toMatchObject({ text: expect.stringContaining('extraction is pending') })
   })
 
   it('returns extracted Markdown with its summary by default', async () => {

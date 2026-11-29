@@ -30,7 +30,7 @@ class SkillContentAppServiceTest {
     void tokenFileReadIsAudited() {
         when(requestIdAccessor.current()).thenReturn("req-1");
         when(skillQueryService.openFileContent("team", "demo", "1.0.0", "SKILL.md", "alice", Map.of()))
-                .thenReturn(new SkillQueryService.SkillFileContent(5L, 9L, "1.0.0", new ByteArrayInputStream(new byte[0])));
+                .thenReturn(new SkillQueryService.SkillFileContent(5L, 9L, "1.0.0", "text/markdown", new ByteArrayInputStream(new byte[0])));
 
         service.fileContent("team", "demo", "1.0.0", "SKILL.md", "alice", Map.of(),
                 new AuditRequestContext("10.0.0.1", "mcp", 42L));
@@ -62,7 +62,7 @@ class SkillContentAppServiceTest {
     @Test
     void sessionAndAnonymousReadsAreNotAudited() {
         when(skillQueryService.openFileContent(any(), any(), any(), any(), any(), any()))
-                .thenReturn(new SkillQueryService.SkillFileContent(5L, 9L, "1.0.0", new ByteArrayInputStream(new byte[0])));
+                .thenReturn(new SkillQueryService.SkillFileContent(5L, 9L, "1.0.0", "text/markdown", new ByteArrayInputStream(new byte[0])));
         when(skillDownloadService.downloadLatest(any(), any(), any(), any()))
                 .thenReturn(new SkillDownloadService.DownloadResult(() -> new ByteArrayInputStream(new byte[0]),
                         "demo.zip", 0, "application/zip", null, false, 5L, 9L, "1.0.0"));

@@ -4,7 +4,10 @@
 
 ## 待发布 / Unreleased
 
-暂无。 / None.
+- MCP 通过一次请求读取技能文件，缩短跨网络调用的等待时间。
+- MCP reads skill files in one backend request to reduce network round trips.
+- MCP 提供明确的限流原因、建议等待时间和知识文件正文提取状态。
+- MCP reports rate limits, a suggested retry delay, and knowledge text extraction status.
 
 ## v0.4.12 — 2026-11-28
 

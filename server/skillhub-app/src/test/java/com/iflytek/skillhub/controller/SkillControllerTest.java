@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.TimeZone;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -318,6 +319,10 @@ class SkillControllerTest {
                 .when(memberAccess).check(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), eq(true), org.mockito.ArgumentMatchers.anyBoolean());
 
         for (String prefix : List.of("/api/v1", "/api/web")) {
+            mockMvc.perform(get(prefix + "/skills/team/demo/file")
+                            .param("path", "SKILL.md")
+                            .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("viewer")))
+                    .andExpect(status().isForbidden());
             mockMvc.perform(get(prefix + "/skills/team/demo/versions/1.0.0/file")
                             .param("path", "SKILL.md")
                             .param("disposition", "inline")
@@ -338,7 +343,7 @@ class SkillControllerTest {
     @Test
     void inlineFilePreviewShouldStreamWhenDownloadIsAllowed() throws Exception {
         when(skillQueryService.openFileContent(eq("team"), eq("demo"), eq("1.0.0"), eq("SKILL.md"), any(), any()))
-                .thenAnswer(invocation -> new SkillQueryService.SkillFileContent(1L, 2L, "1.0.0",
+                .thenAnswer(invocation -> new SkillQueryService.SkillFileContent(1L, 2L, "1.0.0", "text/markdown",
                         new java.io.ByteArrayInputStream("# Demo".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
 
         mockMvc.perform(get("/api/web/skills/team/demo/versions/1.0.0/file")
@@ -349,6 +354,23 @@ class SkillControllerTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("# Demo"));
 
         org.mockito.Mockito.verify(memberAccess).check(any(), any(), any(), eq(false), eq(true), eq(true));
+    }
+
+    @Test
+    void boundedFileReturnsTheResolvedVersionAndKeepsOctetStreamDelivery() throws Exception {
+        when(skillQueryService.openFileContent(eq("team"), eq("demo"), isNull(), eq("SKILL.md"),
+                any(), any(), eq(32L)))
+                .thenAnswer(invocation -> new SkillQueryService.SkillFileContent(1L, 2L, "1.0.0", "text/markdown",
+                        new java.io.ByteArrayInputStream("# Demo".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        mockMvc.perform(get("/api/v1/skills/team/demo/file")
+                        .param("path", "SKILL.md").param("maxBytes", "32")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("viewer")))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-SkillHive-Version", "1.0.0"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-SkillHive-Content-Type", "text/markdown"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/octet-stream"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("# Demo"));
     }
 
     @Test

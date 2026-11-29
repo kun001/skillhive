@@ -42,6 +42,8 @@
 | | `get_document` | 文件信息、所在路径与版本列表 | `GET /api/v1/knowledge/documents/{id}`、`/versions` | `knowledge:read` |
 | | `read_document` | 读取文件原文件 | `GET /api/v1/knowledge/documents/{id}/content` | `knowledge:read` + 成员下载权限，写审计 |
 
+新版后端的 `read_skill_file` 使用 `GET /api/v1/skills/{ns}/{slug}/file?path=`，一次解析版本、校验权限并读取文件。stdio 连接旧版后端时继续使用表中的版本接口。
+
 文件返回规则（`read_skill_file`、`read_document`）：
 
 - 文本类（`text/*`、Markdown、JSON、YAML 等）直接作为文本返回。
