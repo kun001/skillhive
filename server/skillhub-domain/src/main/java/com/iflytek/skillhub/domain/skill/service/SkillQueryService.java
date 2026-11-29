@@ -11,6 +11,8 @@ import com.iflytek.skillhub.domain.review.ReviewTaskStatus;
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
 import com.iflytek.skillhub.domain.shared.exception.DomainForbiddenException;
+import com.iflytek.skillhub.domain.shared.exception.DomainNotFoundException;
+import com.iflytek.skillhub.domain.shared.exception.DomainPayloadTooLargeException;
 import com.iflytek.skillhub.domain.skill.*;
 import com.iflytek.skillhub.domain.user.UserAccount;
 import com.iflytek.skillhub.domain.user.UserAccountRepository;
@@ -452,8 +454,9 @@ public class SkillQueryService {
      * Opens a single file stream from object storage after verifying that the
      * caller may inspect the requested version.
      */
-    /** A packaged file's bytes together with the skill version they were served from. */
-    public record SkillFileContent(Long skillId, Long versionId, String version, InputStream content) {
+    /** A packaged file's bytes and metadata together with the version they were served from. */
+    public record SkillFileContent(Long skillId, Long versionId, String version, String contentType,
+                                   InputStream content) {
     }
 
     public InputStream getFileContent(
@@ -473,16 +476,30 @@ public class SkillQueryService {
             String filePath,
             String currentUserId,
             Map<Long, NamespaceRole> userNsRoles) {
+        return openFileContent(namespaceSlug, skillSlug, version, filePath, currentUserId, userNsRoles, Long.MAX_VALUE);
+    }
+
+    public SkillFileContent openFileContent(
+            String namespaceSlug, String skillSlug, String version, String filePath,
+            String currentUserId, Map<Long, NamespaceRole> userNsRoles, long maxBytes) {
         Namespace namespace = findNamespace(namespaceSlug);
         Skill skill = resolveVisibleSkill(namespace.getId(), skillSlug, currentUserId);
         assertPublishedAccessible(namespace, skill, currentUserId, userNsRoles);
 
-        SkillVersion skillVersion = findVersion(skill, version);
-        assertPreviewAccessible(skill, skillVersion, version, currentUserId, userNsRoles);
+        SkillVersion skillVersion = version == null
+                ? skillLifecycleProjectionService.resolvePublishedVersion(skill)
+                : findVersion(skill, version);
+        if (skillVersion == null) {
+            throw new DomainNotFoundException("error.skill.version.latest.unavailable", skillSlug);
+        }
+        assertPreviewAccessible(skill, skillVersion, skillVersion.getVersion(), currentUserId, userNsRoles);
 
         SkillFile file = findFile(skillVersion, filePath);
-
-        return new SkillFileContent(skill.getId(), skillVersion.getId(), skillVersion.getVersion(), readFileContent(file));
+        if (file.getFileSize() > maxBytes) {
+            throw new DomainPayloadTooLargeException("error.skill.file.tooLarge", maxBytes);
+        }
+        return new SkillFileContent(skill.getId(), skillVersion.getId(), skillVersion.getVersion(),
+                file.getContentType(), readFileContent(file));
     }
 
     public InputStream getFileContentByTag(
@@ -507,7 +524,8 @@ public class SkillQueryService {
         assertPublishedAccessible(namespace, skill, currentUserId, userNsRoles);
         SkillVersion skillVersion = resolveVersionEntity(skill, null, tagName, null);
         SkillFile file = findFile(skillVersion, filePath);
-        return new SkillFileContent(skill.getId(), skillVersion.getId(), skillVersion.getVersion(), readFileContent(file));
+        return new SkillFileContent(skill.getId(), skillVersion.getId(), skillVersion.getVersion(),
+                file.getContentType(), readFileContent(file));
     }
 
     public Page<SkillVersion> listVersions(String namespaceSlug,
@@ -794,8 +812,9 @@ public class SkillQueryService {
     }
 
     private SkillFile findFile(SkillVersion skillVersion, String filePath) {
-        return availableFiles(skillVersion.getId()).stream()
-                .filter(f -> f.getFilePath().equals(filePath))
+        return skillFileRepository.findByVersionId(skillVersion.getId()).stream()
+                .filter(file -> file.getFilePath().equals(filePath))
+                .filter(file -> objectStorageService.exists(file.getStorageKey()))
                 .findFirst()
                 .orElseThrow(() -> new DomainBadRequestException("error.skill.file.notFound", filePath));
     }

@@ -17,11 +17,17 @@ async function main(): Promise<void> {
   const config = loadConfig(process.env)
   const client = new SkillHiveClient(config.baseUrl, config.token)
 
-  const me = await client.getJson<{ userId: string; oauthProvider?: string; tokenScopes?: string[] | null }>('/api/v1/auth/me')
+  const { data: me, headers } = await client.getJsonWithHeaders<{
+    userId: string; oauthProvider?: string; tokenScopes?: string[] | null
+  }>('/api/v1/auth/me')
   const access = checkTokenScopes(me.oauthProvider, me.tokenScopes)
 
   const server = new McpServer({ name: 'skillhive', version: VERSION })
-  registerTools(server, client, { access, maxFileBytes: config.maxFileBytes })
+  registerTools(server, client, {
+    access,
+    maxFileBytes: config.maxFileBytes,
+    boundedSkillFileSupported: headers.get('x-skillhive-skill-file-read') === '1',
+  })
   await server.connect(new StdioServerTransport())
 
   const domains = [access.skills && 'skills', access.knowledge && 'knowledge'].filter(Boolean).join(' + ')

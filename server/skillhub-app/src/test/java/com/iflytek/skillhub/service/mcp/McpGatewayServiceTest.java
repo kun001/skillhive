@@ -100,6 +100,73 @@ class McpGatewayServiceTest {
     }
 
     @Test
+    void readsSkillFileWithOneBackendRequestAndKeepsTheVersionedResourceUri() throws Exception {
+        when(backend.file("/api/v1/skills/team/demo/file?path=SKILL.md", "Bearer alice"))
+                .thenReturn(new McpBackendClient.File("# Demo".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        "text/markdown", "1.2.0"));
+        var call = rpc("tools/call", java.util.Map.of("name", "read_skill_file", "arguments",
+                java.util.Map.of("namespace", "team", "slug", "demo", "path", "SKILL.md")));
+
+        var resource = gateway.handle(call, token("alice", "skill:read"), "Bearer alice").getBody()
+                .path("result").path("content").path(1).path("resource");
+
+        assertThat(resource.path("text").asText()).isEqualTo("# Demo");
+        assertThat(resource.path("mimeType").asText()).isEqualTo("text/markdown");
+        assertThat(resource.path("uri").asText()).contains("versions%2F1.2.0%2Ffile");
+        verify(backend).file("/api/v1/skills/team/demo/file?path=SKILL.md", "Bearer alice");
+        verifyNoMoreInteractions(backend);
+    }
+
+    @Test
+    void exposesRateLimitAndRetryDelayFromBackendWithoutReturningItsResponseBody() throws Exception {
+        when(backend.write(eq("/api/v1/mcp/knowledge/team/docs/uploads"), eq("POST"), any(), eq("Bearer alice")))
+                .thenThrow(new McpBackendClient.HttpFailure(429, 45));
+        var call = rpc("tools/call", java.util.Map.of("name", "upload_document", "arguments", java.util.Map.of(
+                "namespace", "team", "base", "docs", "fileName", "guide.txt", "contentBase64", "aGVsbG8=", "idempotencyKey", "once")));
+
+        var response = gateway.handle(call, token("alice", "mcp:access", "knowledge:upload"), "Bearer alice");
+        var result = response.getBody().path("result");
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(result.path("content").path(0).path("text").asText()).contains("Retry after 45 seconds");
+        assertThat(result.path("_meta").path("skillhive.team/errorCode").asText()).isEqualTo("RATE_LIMITED");
+        assertThat(result.path("_meta").path("skillhive.team/retryAfterSeconds").asInt()).isEqualTo(45);
+    }
+
+    @Test
+    void distinguishesSkillFileSizeErrorsFromUploadQuotaErrors() throws Exception {
+        when(backend.file("/api/v1/skills/team/demo/file?path=SKILL.md", "Bearer alice"))
+                .thenThrow(new McpBackendClient.HttpFailure(413, null));
+        var read = rpc("tools/call", java.util.Map.of("name", "read_skill_file", "arguments",
+                java.util.Map.of("namespace", "team", "slug", "demo", "path", "SKILL.md")));
+        assertThat(gateway.handle(read, token("alice", "skill:read"), "Bearer alice").getBody().toString())
+                .contains("File exceeds 10 MiB");
+
+        when(backend.write(eq("/api/v1/mcp/knowledge/team/docs/uploads"), eq("POST"), any(), eq("Bearer alice")))
+                .thenThrow(new McpBackendClient.HttpFailure(413, null));
+        var upload = rpc("tools/call", java.util.Map.of("name", "upload_document", "arguments", java.util.Map.of(
+                "namespace", "team", "base", "docs", "fileName", "guide.txt", "contentBase64", "aGVsbG8=", "idempotencyKey", "once")));
+        assertThat(gateway.handle(upload, token("alice", "mcp:access", "knowledge:upload"), "Bearer alice")
+                .getBody().toString()).contains("SkillHive operation failed").doesNotContain("File exceeds 10 MiB");
+    }
+
+    @Test
+    void reportsPendingExtractionWithoutDownloadingWhenMarkdownIsRequired() throws Exception {
+        when(backend.json("/api/v1/knowledge/documents/7/text", "Bearer alice")).thenReturn(mapper.readTree(
+                "{\"documentId\":7,\"versionNumber\":2,\"status\":\"PENDING\"}"));
+        var call = rpc("tools/call", java.util.Map.of("name", "read_document", "arguments",
+                java.util.Map.of("documentId", 7, "format", "markdown")));
+
+        var result = gateway.handle(call, token("alice", "knowledge:read"), "Bearer alice").getBody().path("result");
+
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(result.path("content").path(0).path("text").asText()).contains("pending");
+        assertThat(result.path("_meta").path("skillhive.team/extractionStatus").asText()).isEqualTo("PENDING");
+        verify(backend, never()).file(anyString(), anyString());
+    }
+
+    @Test
     void invalidArgumentsCannotChooseAnArbitraryBackendUrl() {
         for (var arguments : List.of(java.util.Map.of("documentId", -1), java.util.Map.of("documentId", 1, "url", "https://hostile.example"))) {
             var response = gateway.handle(rpc("tools/call", java.util.Map.of("name", "get_document", "arguments", arguments)),

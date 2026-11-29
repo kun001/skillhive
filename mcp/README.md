@@ -24,6 +24,10 @@
 
 本地验证可将 URL 改为 `http://localhost:3000/api/v1/mcp`。个人中心的 Token 页面可复制当前实例的配置；创建只读 Token 后可复制包含该 Token 的配置。配置中含凭据，请只保存到客户端私有配置，不提交到仓库。
 
+`read_skill_file` 在新版后端一次完成版本解析、文件检查与读取。stdio 连接旧版后端时可继续使用原有接口。
+
+工具调用触发底层业务限流时，结果返回 `RATE_LIMITED`，并在 `_meta` 的 `skillhive.team/retryAfterSeconds` 中提供建议等待时间。远程 HTTP 入口触发限流时返回 HTTP 429 和 `Retry-After`。写操作重试时复用原参数和原 `idempotencyKey`。
+
 服务每次请求验证个人 Token，按作用域显示工具。工具参数不能指定用户、Token 或后端地址；后端地址固定为本实例的 loopback。读取通过原有 GET 接口，写入通过受限 MCP 接口，均再次检查操作权限、资源范围、团队成员身份、生命周期、文件所有权与下载权限。Token 吊销、成员移除或下载权限撤销会影响后续调用。超级管理员 Token 的知识、团队技能访问同样受成员边界约束。
 
 协议支持 `2025-03-26`、`2025-06-18`、`2025-11-25`，以 JSON 返回 POST 请求，通知返回 202；不提供长连接 SSE 或服务器会话，根入口 GET/DELETE 返回 405。单个文件上限 10 MiB，超限请通过网页下载。旧 Token 只接受 `skill:read`、`knowledge:read`；MCP 专用 Token 支持八项操作权限与内部 `mcp:access` 标记，拒绝普通发布或 Token 管理作用域。
@@ -33,6 +37,7 @@
 - 默认只读；新 MCP Token 可独立授予新增上传与归档删除。
 - 权限与网页一致：只能看到你所在团队的内容，读取知识库文件需要该团队的下载权限。
 - 文件优先返回 Markdown：Word、PowerPoint、Excel、PDF 和文本文件返回服务端提取的 Markdown（`format=original` 取原文件），其他文件原样返回。
+- `read_document` 的 `auto`、`markdown` 模式通过 `_meta` 的 `skillhive.team/extractionStatus` 返回正文提取状态。提取进行中时，`auto` 会提示当前返回原文件，`markdown` 会提示稍后重试。
 - `get_team_guide` 返回团队说明书。
 - 可追溯：通过它读取的知识库文件和技能文件都会写入 SkillHive 审计日志。
 
