@@ -448,18 +448,18 @@ public class OAuthClaimsExtractor {
 
 ## 5. API Token（平台凭证）
 
-SkillHive 不提供 CLI 与设备码登录（Device Flow 已删除）。机器接入统一使用用户在网页「个人中心 → Token 凭证」中创建的个人 API Token：
+脚本、MCP 和独立文件传输 CLI 均使用用户在网页「个人中心 → Token 凭证」中创建的个人 API Token。旧版设备码登录（Device Flow）已移除。
 
-- 用途：自动化脚本、本地 MCP 服务（见 [MCP 服务设计](26-mcp-server.md)）、后续系统集成
+- 用途：自动化脚本、MCP 服务和独立文件传输 CLI。见 [MCP 服务设计](26-mcp-server.md) 和 [CLI 使用说明](../cli/README.md)。
 - 存储：只存 SHA-256 哈希，明文只展示一次
 - 校验：从 `Authorization: Bearer <token>` 提取 → 哈希比对 → 加载关联用户 → 检查用户状态
 - 失败闭合与身份优先级：共享认证过滤器只识别 Bearer scheme。有效 Bearer 覆盖已加载的 Web Session 身份；Bearer 为空、格式错误、未知、过期、已吊销、用户缺失或用户禁用时立即返回 401，即使存在有效 Session 也不得回退。缺少 `Authorization` 头或使用 Basic/其他非 Bearer scheme 时保留有效 Session；若无 Session，公共读接口按匿名访问，`whoami` 返回 401
-- 作用域：`skill:read`, `skill:publish`, `skill:delete`, `knowledge:read`, `token:manage`。创建 Token 时只接受这些值，其他值返回 400
+- 普通 Token 作用域包括 `skill:read`、`skill:publish`、`skill:delete`、`knowledge:read`、`token:manage`。MCP 专用 Token 的操作及资源授权见 [MCP 权限与写入设计](27-mcp-permissions-and-writes.md)。
 - 领域隔离：技能库与知识库是两个独立的作用域领域，持有一个领域的 Token 访问不到另一个领域
   - 技能库：技能读取（`/api/v1/skills/**`、`/api/web/skills`、`/api/web/skills/**` 的 GET）、收藏/取消收藏，以及 `/api/v1/me/skills`、`/me/stars`、`/me/subscriptions` 需要 `skill:read`；发布、归档、删除等写操作仍分别需要 `skill:publish` / `skill:delete`
   - 知识库（只读）：需要 `knowledge:read`
   - 两个领域都可访问：`/api/v1/me/namespaces`、`/me/namespaces/page`、命名空间发现接口和标签目录
-- 默认权限：未指定作用域时签发 `skill:read`、`skill:publish`、`skill:delete`，不含 `knowledge:read`；`knowledge:read` 和 `token:manage` 只在调用方显式请求时授予。Web 端创建 Token 时，技能库可选「读写 / 只读 / 不授予」，知识库可选是否开启只读；Token 列表显示每个 Token 的访问范围。知识库与“我的”接口的写操作（POST/PUT/PATCH/DELETE）以及整个 `/api/web/**` 仍然不接受 API Token
+- 普通 Token 的默认权限为 `skill:read`、`skill:publish`、`skill:delete`。`knowledge:read` 和 `token:manage` 需显式请求。网页知识库写接口使用会话。CLI 上传原件使用拥有 `knowledge:upload`、目标知识库访问授权及团队编辑权限的 MCP 专用 Token。
 - 平台角色不扩大 Token 的知识库访问：通过 Token 访问知识库时只按团队成员身份判断，`SUPER_ADMIN` 等平台角色不参与放行（网页会话不受影响）。管理员的 Token 也只能读自己所在团队的知识库
 - Token 自查：`GET /api/v1/auth/me` 对 Token 请求返回 `tokenScopes`（网页会话为 `null`），供 MCP 服务等客户端检查自身权限
 - 技能读取审计：通过 Token 读取技能包内文件或下载技能包时写入审计日志，分别记为 `SKILL_FILE_READ` / `SKILL_DOWNLOAD`（目标为 `SKILL_VERSION`，详情含命名空间、技能、版本、标签、文件路径和 `apiTokenId`）；网页会话和匿名访问不记录
@@ -708,7 +708,7 @@ window.location.href = '/oauth2/authorization/github'
 
 ### 10.3 Bearer Token 凭证语义
 
-API Token 只能访问 `RouteSecurityPolicyRegistry` 中为 Token 声明的接口，并按作用域判定：技能读取需 `skill:read`，发布/归档等需 `skill:publish`，删除需 `skill:delete`，知识库只读接口需 `knowledge:read`，Token 管理需 `token:manage`。`/api/web/knowledge/**` 与知识库写操作不接受 Token。
+普通 API Token 按 `RouteSecurityPolicyRegistry` 中的路由与作用域授权。技能读取需 `skill:read`，发布和归档需 `skill:publish`，删除需 `skill:delete`，知识库读取需 `knowledge:read`，Token 管理需 `token:manage`。`/api/web/knowledge/**` 使用网页会话。MCP 专用 Token 按 [MCP 权限与写入设计](27-mcp-permissions-and-writes.md) 访问受限写入路由。
 
 Spring Security 先加载 Web Session 身份，共享 API token 过滤器随后只处理 Bearer scheme。有效 Bearer 会覆盖 Session，确保请求使用 token 的用户、角色与 scope；Bearer 为空、格式错误、未知、过期、已撤销、用户缺失或用户禁用时，过滤器清除当前身份并立即返回 401，不能回退到 Session 或匿名身份。完全缺少 `Authorization` 头或使用 Basic/其他非 Bearer scheme 时，过滤器不改变已有 Session；如果 Session 也不存在，公共读接口按匿名身份执行，而 `/api/v1/auth/me` 返回 401。身份已验证但 token scope 或资源可见性不足时返回 403；服务端不向客户端区分 token 不存在、过期或已撤销。
 
