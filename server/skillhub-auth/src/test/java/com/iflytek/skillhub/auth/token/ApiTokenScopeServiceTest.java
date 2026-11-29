@@ -37,6 +37,26 @@ class ApiTokenScopeServiceTest {
     }
 
     @Test
+    void originalUploadsRequireADedicatedTokenWithTheUploadGrant() {
+        String path = "/api/v1/mcp/knowledge/team-a/handbook/uploads/file";
+
+        assertTrue(scopeService.authorize("POST", path, Set.of("mcp:access", "knowledge:upload")).allowed());
+        var missing = scopeService.authorize("POST", path, Set.of("mcp:access", "knowledge:read"));
+        assertFalse(missing.allowed());
+        assertEquals("knowledge:upload", missing.requiredScope());
+        assertFalse(scopeService.authorize("POST", path, Set.of("knowledge:upload")).allowed());
+    }
+
+    @Test
+    void knowledgeDownloadManifestRequiresKnowledgeRead() {
+        String path = "/api/v1/knowledge/bases/team-a/handbook/download-manifest";
+
+        assertTrue(scopeService.authorize("GET", path, Set.of("mcp:access", "knowledge:read")).allowed());
+        assertEquals("knowledge:read",
+                scopeService.authorize("GET", path, Set.of("mcp:access", "skill:read")).requiredScope());
+    }
+
+    @Test
     void authorizeShouldRequirePublishScopeForPortalPublish() {
         ApiTokenScopeService.AuthorizationDecision denied = scopeService.authorize(
             "POST",

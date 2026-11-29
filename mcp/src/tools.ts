@@ -227,6 +227,14 @@ function registerSkillTools(server: McpServer, client: SkillHiveClient, options:
   }, ({ namespace, slug }) => run(async () => jsonContent(
     await client.getJson(`/api/v1/skills/${seg(namespace)}/${seg(slug)}`))))
 
+  server.registerTool('get_skill_download', {
+    title: 'Get skill download',
+    description: 'Returns a fixed published version and ZIP URL. Fetch the URL with the same token; download permissions apply.',
+    inputSchema: { namespace: z.string().min(1), slug: z.string().min(1), version: z.string().min(1).optional() },
+    annotations: READ_ONLY,
+  }, ({ namespace, slug, version }) => run(async () => jsonContent(
+    await client.getJson(`/api/v1/skills/${seg(namespace)}/${seg(slug)}/resolve`, { version }))))
+
   server.registerTool('list_skill_versions', {
     title: 'List skill versions',
     description: 'Lists the versions of a skill visible to you, newest first.',
@@ -341,6 +349,20 @@ function registerKnowledgeTools(server: McpServer, client: SkillHiveClient, opti
     ])
     return jsonContent({ folders, documents })
   }))
+
+  server.registerTool('list_knowledge_downloads', {
+    title: 'List knowledge downloads',
+    description: 'Returns exact versions and original download URLs for a base or folder subtree. Paths are relative '
+      + 'to the selected folder. Pass nextAfterId as afterId to continue. Requires download permission.',
+    inputSchema: {
+      namespace: z.string().min(1), base: z.string().min(1),
+      folderId: z.number().int().positive().optional(),
+      afterId: z.number().int().nonnegative().optional(),
+      size: size.describe('Page size, 1-50, default 50'),
+    },
+    annotations: READ_ONLY,
+  }, ({ namespace, base, folderId, afterId, size }) => run(async () => jsonContent(
+    await client.getJson(`/api/v1/knowledge/bases/${seg(namespace)}/${seg(base)}/download-manifest`, { folderId, afterId, size }))))
 
   server.registerTool('search_knowledge', {
     title: 'Search knowledge',

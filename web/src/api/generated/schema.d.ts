@@ -1763,6 +1763,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp/knowledge/{namespace}/{base}/uploads/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a new original knowledge file using a scoped API token */
+        post: operations["uploadKnowledgeOriginal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/knowledge/documents/{documentId}/versions": {
         parameters: {
             query?: never;
@@ -3696,6 +3713,40 @@ export interface paths {
         };
         /** Search titles, descriptions, summaries and extracted text across the knowledge bases visible to the caller */
         get: operations["searchKnowledgeDocuments_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/bases/{namespace}/{base}/download-manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List fixed-version download paths for a knowledge base or folder subtree */
+        get: operations["getKnowledgeDownloadManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web/knowledge/bases/{namespace}/{base}/download-manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List fixed-version download paths for a knowledge base or folder subtree */
+        get: operations["getKnowledgeDownloadManifest_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6105,6 +6156,31 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             requestId?: string;
+        };
+        ApiResponseKnowledgeDownloadManifest: {
+            /** Format: int32 */
+            code?: number;
+            msg?: string;
+            data?: components["schemas"]["KnowledgeDownloadManifest"];
+            /** Format: date-time */
+            timestamp?: string;
+            requestId?: string;
+        };
+        Entry: {
+            /** Format: int64 */
+            documentId?: number;
+            /** Format: int32 */
+            version?: number;
+            fileName?: string;
+            folderPath?: string[];
+            /** Format: int64 */
+            sizeBytes?: number;
+            downloadUrl?: string;
+        };
+        KnowledgeDownloadManifest: {
+            items?: components["schemas"]["Entry"][];
+            /** Format: int64 */
+            nextAfterId?: number;
         };
         ApiResponsePageResponseKnowledgeDocumentResponse: {
             /** Format: int32 */
@@ -10833,6 +10909,39 @@ export interface operations {
             };
         };
     };
+    uploadKnowledgeOriginal: {
+        parameters: {
+            query: {
+                folderId?: number;
+                idempotencyKey: string;
+            };
+            header?: never;
+            path: {
+                namespace: string;
+                base: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJsonNode"];
+                };
+            };
+        };
+    };
     mcpUploadKnowledgeVersion: {
         parameters: {
             query?: never;
@@ -13854,6 +13963,60 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePageResponseKnowledgeDocumentSearchHitResponse"];
+                };
+            };
+        };
+    };
+    getKnowledgeDownloadManifest: {
+        parameters: {
+            query?: {
+                folderId?: number;
+                afterId?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                namespace: string;
+                base: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseKnowledgeDownloadManifest"];
+                };
+            };
+        };
+    };
+    getKnowledgeDownloadManifest_1: {
+        parameters: {
+            query?: {
+                folderId?: number;
+                afterId?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                namespace: string;
+                base: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseKnowledgeDownloadManifest"];
                 };
             };
         };

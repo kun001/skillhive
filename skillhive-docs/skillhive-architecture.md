@@ -44,9 +44,11 @@ V70 增加成员编辑和下载权限，原有成员默认保留已有能力。V
 
 ## 已删除的上游能力
 
-技能套件（含 Suite Bundle）、CLI 接口（`/api/cli/v1`）、ClawHub 兼容层（`/api/v1/search`、`/api/v1/resolve`、`/api/v1/download` 等）、设备码登录（`/api/v1/auth/device`）和 `/.well-known/clawhub.json` 发现端点的后端、前端代码与测试均已删除，`skillhive-legacy` profile 不再存在。API Token 保留为平台级机器接入能力：持有 `skill:read` 可访问 `/api/v1` 与 `/api/web` 下的 Skill 读取接口，持有 `knowledge:read` 可只读访问 `/api/v1` 下的知识库接口，两个领域互相隔离；知识库写操作和 `/api/web/knowledge/**` 不接受 Token。
+技能套件（含 Suite Bundle）、CLI 接口（`/api/cli/v1`）、ClawHub 兼容层（`/api/v1/search`、`/api/v1/resolve`、`/api/v1/download` 等）、设备码登录（`/api/v1/auth/device`）和 `/.well-known/clawhub.json` 发现端点的后端、前端代码与测试均已删除，`skillhive-legacy` profile 不再存在。API Token 保留为平台级机器接入能力：持有 `skill:read` 可访问 `/api/v1` 与 `/api/web` 下的 Skill 读取接口，持有 `knowledge:read` 可访问 `/api/v1` 下的知识库读取接口，两个领域分别授权。网页知识库写接口使用会话，MCP 专用 Token 通过受限接口执行获准的写操作。
 
 历史 Flyway 迁移和数据表保留，**不通过迁移清除套件数据**。`review_task` 中可能残留 `SUITE_VERSION` 类型的旧审核记录：它们不会出现在审核列表、审核进度或详情中，按“不存在”处理。`ReviewSubjectType.SUITE_VERSION` 枚举值仅为读取这些旧行而保留。内置技能清单中已移除 CLI 助手 `skillhub-cli`。
+
+独立 [文件传输 CLI](../cli/README.md) 通过版本化下载接口流式拉取原件，并通过专用 Token 原件上传接口提交指定的本地文件。MCP 与 CLI 共用固定版本清单和下载权限。
 
 前端类型统一由 `make generate-api` 从当前后端生成到 `web/src/api/generated/schema.d.ts`。
 

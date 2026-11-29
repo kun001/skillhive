@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.iflytek.skillhub.domain.audit.AuditLogService;
@@ -127,6 +128,17 @@ class KnowledgeAppServiceTest {
         when(baseRepository.findById(11L)).thenReturn(Optional.of(base));
         when(folderRepository.findByKnowledgeBaseId(11L)).thenReturn(List.of());
         when(userAccountRepository.findByIdIn(any())).thenReturn(List.of());
+    }
+
+    @Test
+    void downloadManifestRejectsMembersWithoutDownloadPermissionBeforeListingAnyFiles() {
+        var readOnly = new com.iflytek.skillhub.domain.namespace.NamespaceMember(NAMESPACE_ID, "bob", NamespaceRole.MEMBER);
+        readOnly.setCanDownload(false);
+        when(members.findByNamespaceIdAndUserId(NAMESPACE_ID, "bob")).thenReturn(Optional.of(readOnly));
+
+        assertThatThrownBy(() -> service.downloadManifest("team-a", "handbook", null, 0, 50, member("bob")))
+                .isInstanceOf(DomainForbiddenException.class);
+        verifyNoInteractions(documentRepository, versionRepository, storageService);
     }
 
     @Test

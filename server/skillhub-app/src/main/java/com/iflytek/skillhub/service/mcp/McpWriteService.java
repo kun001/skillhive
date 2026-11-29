@@ -22,7 +22,11 @@ import com.iflytek.skillhub.service.knowledge.KnowledgeAppService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.LinkedHashMap;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
@@ -104,6 +108,38 @@ public class McpWriteService {
                 () -> knowledge.uploadDocument(namespace, base,
                         new KnowledgeAppService.Upload(upload.fileName(), bytes.length, () -> new ByteArrayInputStream(bytes)),
                         upload.folderId(), upload.title(), upload.description(), caller, AuditRequestContext.from(request)));
+    }
+
+    @Transactional
+    public JsonNode uploadKnowledgeOriginal(String namespace, String base, KnowledgeAppService.Upload file,
+            Long folderId, String key, PlatformPrincipal actor, Map<Long, NamespaceRole> roles,
+            HttpServletRequest request) {
+        writableBase(namespace, base, actor, request);
+        var caller = caller(actor, roles);
+        knowledge.getBase(namespace, base, caller);
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("namespace", namespace);
+        parameters.put("base", base);
+        parameters.put("folderId", folderId);
+        parameters.put("fileName", file.filename());
+        parameters.put("sha256", uploadDigest(file));
+        return once("knowledge_upload_original", key, parameters, request,
+                () -> knowledge.uploadDocument(namespace, base, file, folderId, null, null,
+                        caller, AuditRequestContext.from(request)));
+    }
+
+    private String uploadDigest(KnowledgeAppService.Upload file) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (var input = new DigestInputStream(file.content().open(), digest)) {
+                input.transferTo(OutputStream.nullOutputStream());
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (IOException failure) {
+            throw bad("Unable to read the uploaded file");
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("SHA-256 unavailable", failure);
+        }
     }
 
     @Transactional

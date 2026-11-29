@@ -17,6 +17,7 @@ import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentSearchHitResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentTextResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeDocumentVersionResponse;
+import com.iflytek.skillhub.dto.knowledge.KnowledgeDownloadManifest;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeFolderResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeMarkdownImagesResponse;
 import com.iflytek.skillhub.dto.knowledge.KnowledgeShareSettingsResponse;
@@ -231,6 +232,21 @@ public class KnowledgeController extends BaseApiController {
                 folderId, recursive, q, extensions, ownerId, updatedFrom, updatedTo, sort, page, size);
         return ok("response.success.read",
                 knowledgeAppService.listDocuments(namespace, base, filter, caller(userId, userNsRoles, principal)));
+    }
+
+    @GetMapping("/bases/{namespace}/{base}/download-manifest")
+    @Operation(operationId = "getKnowledgeDownloadManifest", summary = "List fixed-version download paths for a knowledge base or folder subtree")
+    public ApiResponse<KnowledgeDownloadManifest> downloadManifest(
+            @PathVariable String namespace,
+            @PathVariable String base,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(defaultValue = "0") long afterId,
+            @RequestParam(defaultValue = "50") int size,
+            @RequestAttribute("userId") String userId,
+            @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> userNsRoles,
+            @AuthenticationPrincipal PlatformPrincipal principal) {
+        return ok("response.success.read", knowledgeAppService.downloadManifest(
+                namespace, base, folderId, afterId, size, caller(userId, userNsRoles, principal)));
     }
 
     @PostMapping(value = "/bases/{namespace}/{base}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

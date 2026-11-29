@@ -4,7 +4,10 @@
 
 ## 待发布 / Unreleased
 
-暂无。 / None.
+- MCP 可解析技能包的固定版本下载地址，并分页返回知识库目录的原件下载清单。
+- MCP resolves versioned skill package URLs and lists original knowledge files by folder in cursor order.
+- 独立 CLI 支持下载技能包、增量拉取知识库目录和选定文件上传。
+- A standalone CLI downloads skill packages, pulls knowledge folders incrementally and uploads explicitly selected files.
 
 ## v0.4.14 — 2026-11-29
 

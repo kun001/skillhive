@@ -30,7 +30,7 @@
 
 服务每次请求验证个人 Token，按作用域显示工具。工具参数不能指定用户、Token 或后端地址；后端地址固定为本实例的 loopback。读取通过受权限约束的 GET 接口，写入通过受限 MCP 接口，均再次检查操作权限、资源范围、团队成员身份、生命周期、文件所有权与下载权限。Token 吊销、成员移除或下载权限撤销会影响后续调用。超级管理员 Token 的知识、团队技能访问同样受成员边界约束。
 
-协议支持 `2025-03-26`、`2025-06-18`、`2025-11-25`，以 JSON 返回 POST 请求，通知返回 202；不提供长连接 SSE 或服务器会话，根入口 GET/DELETE 返回 405。单个文件上限 10 MiB，超限请通过网页下载。旧 Token 只接受 `skill:read`、`knowledge:read`；MCP 专用 Token 支持八项操作权限与内部 `mcp:access` 标记，拒绝普通发布或 Token 管理作用域。
+协议支持 `2025-03-26`、`2025-06-18`、`2025-11-25`，以 JSON 返回 POST 请求，通知返回 202；不提供长连接 SSE 或服务器会话，根入口 GET/DELETE 返回 405。工具内联文件的单个上限为 10 MiB。可通过下载清单取得固定版本地址，再由客户端下载原件。旧 Token 只接受 `skill:read`、`knowledge:read`；MCP 专用 Token 支持八项操作权限与内部 `mcp:access` 标记，拒绝普通发布或 Token 管理作用域。
 
 代理已通过现有 `/api/` 路由转发该入口。生产发布仍按项目规定的 GitHub Actions 镜像和版本部署流程执行；此功能不需要修改生产容器或服务器配置。带 `Origin` 的请求仅允许 `SKILLHUB_PUBLIC_BASE_URL` 对应的源（本地默认 `http://localhost:3000`）。无 Origin 的原生 Agent 客户端仍需 Bearer 认证。
 
@@ -67,7 +67,7 @@ make build-mcp        # 等价于 cd mcp && pnpm install --frozen-lockfile && pn
 | --- | --- | --- |
 | `SKILLHIVE_URL` | 是 | SkillHive 地址，必须是 `https://`；本机调试可用 `http://localhost:8080` |
 | `SKILLHIVE_TOKEN` | 是 | MCP 专用 Token 或旧只读 Token |
-| `SKILLHIVE_MCP_MAX_FILE_BYTES` | 否 | 单个文件读取上限，默认 10485760（10 MB），超过时提示到网页下载 |
+| `SKILLHIVE_MCP_MAX_FILE_BYTES` | 否 | 单个文件读取上限，默认 10485760（10 MB），超过时提示通过 CLI 或网页下载 |
 
 Claude Code：
 
@@ -107,11 +107,13 @@ Token 有哪些作用域，就只注册对应领域的工具。
 | `search_skills` | 搜索技能 | `skill:read` |
 | `get_skill` | 技能详情 | `skill:read` |
 | `list_skill_versions` | 版本列表 | `skill:read` |
+| `get_skill_download` | 解析已发布技能 ZIP 的固定版本和下载地址 | `skill:read` |
 | `list_skill_files` | 技能包文件列表 | `skill:read` |
 | `read_skill_file` | 读取技能包内文件（写审计） | `skill:read` |
 | `list_my_skills` | 我发布的 / 收藏的 / 订阅的技能 | `skill:read` |
 | `list_knowledge_bases` | 我能看到的知识库 | `knowledge:read` |
 | `browse_knowledge_base` | 文件夹树与文件列表 | `knowledge:read` |
+| `list_knowledge_downloads` | 列出知识库或目录下的原件、相对路径和固定版本地址 | `knowledge:read` |
 | `search_knowledge` | 按标题和描述搜索文件 | `knowledge:read` |
 | `get_document` | 文件详情与版本历史 | `knowledge:read` |
 | `read_document` | 读取原文件（需下载权限，写审计） | `knowledge:read` |
@@ -128,6 +130,8 @@ Token 有哪些作用域，就只注册对应领域的工具。
 | `create_knowledge_folder` | 新建目录 | `knowledge:manage` |
 | `update_knowledge_folder` | 重命名或在库内移动目录，禁止循环 | `knowledge:manage` |
 | `delete_knowledge_folder` | 删除空目录 | `knowledge:manage` |
+
+下载地址以 `/api/v1/` 开头，使用同一 SkillHive 实例和授权 Token 获取原始字节，下载接口仍检查权限并记审计。MCP 知识清单每页最多 50 条，默认 50 条；若返回 `nextAfterId`，将其作为下一次调用的 `afterId`，直到游标为空。指定 `folderId` 时，路径相对该目录。批量保存到本地和选择性上传见 [文件传输 CLI](../cli/README.md)。
 
 更新文件内容时，先调用 `get_document`，再将 `detail.document.currentVersion` 作为 `upload_document_version.expectedVersion`。版本已经变化时操作拒绝，应重读文件后决定是否提交，并使用新的幂等键；同一请求的网络重试沿用原键，不重复新增版本。
 

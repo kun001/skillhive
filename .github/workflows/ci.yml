@@ -80,6 +80,17 @@ jobs:
       - name: Build
         run: pnpm run build
 
+  cli:
+    name: File transfer CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make test-cli
+
   server:
     name: Server (Maven test)
     runs-on: ubuntu-latest

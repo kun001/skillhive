@@ -80,5 +80,5 @@ export function errorResult(message: string): CallToolResult {
 export function tooLargeResult(label: string, sizeBytes: number, maxFileBytes: number): CallToolResult {
   return errorResult(
     `"${label}" is ${sizeBytes} bytes, above the ${maxFileBytes}-byte limit of this MCP server. `
-    + 'Download it from the SkillHive web page instead, or raise SKILLHIVE_MCP_MAX_FILE_BYTES.')
+    + 'Use the SkillHive CLI, download it from the web page, or raise SKILLHIVE_MCP_MAX_FILE_BYTES.')
 }
